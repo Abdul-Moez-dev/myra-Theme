@@ -1,0 +1,570 @@
+{% capture product_media_loop %}
+  {% for media in product.media %}
+    {% case media.media_type %}
+      {% when 'image' %}
+        {{ media | img_url: "master" }}^{{ media.alt | escape }}^{{ media.id }}^{{ media.width }}^{{ media.media_type }}
+      {% when 'video' %}
+        {% capture video_code %}
+        <div class="product-gallery__video" data-html5-video data-media-type="{{ media.media_type }}">
+          {{ media | video_tag: controls: true }}
+        </div>
+        {% endcapture %}
+        {{ video_code | url_escape }}^{{ media.media_type}}^{{ media.id }}^{{ media.width }}^{{ media.media_type }}
+      {% when 'external_video' %}
+        {% capture external_video_code %}
+        <div class="product-gallery__video" data-youtube-video data-media-type="{{ media.media_type }}">
+          {{ media | external_video_tag }}
+        </div>
+        {% endcapture %}
+        {{ external_video_code | url_escape }}^{{ media.media_type}}^{{ media.id }}^{{ media.width }}^{{ media.media_type }}
+      {% when 'model' %}
+        {% capture model_code %}
+        <div class="product-gallery__model is-relative" data-media-type="{{ media.media_type }}">
+          {{ media | model_viewer_tag: reveal: 'interaction', toggleable: true, image_size: '800x800' }}
+        </div>
+        {% endcapture %}
+        {{ model_code | url_escape }}^{{ media.media_type}}^{{ media.id }}^{{ media.width }}^{{ media.media_type }}
+      {% else %}
+        {{ media | img_url: "master" }}^{{ media.alt | escape }}^{{ media.id }}^{{ media.width }}^{{ media.media_type }}
+    {% endcase %}
+  {% unless forloop.last %}
+  ~{% endunless %}
+  {% endfor %}
+{% endcapture %}
+
+{% assign collection_handles = product.collections | map: 'handle' %}
+{% assign variant = product.selected_or_first_available_variant %}
+
+{% comment %} Get the first option name for the button label {% endcomment %}
+{% assign first_option_name = product.options.first %}
+{% if first_option_name == blank %}
+  {% assign first_option_name = 'Option' %}
+{% endif %}
+
+{% capture thumbnail_paths_alts %}{% if product.media %}{% for media in product.media %}{{ media | img_url: "master" }}^{{ media.media_type | escape }}^{{ media.id }}^{{ media.width }}{% unless forloop.last %}~{% endunless %}{% endfor %}{% else %}{% for image in product.images %}{{ image | img_url: "master" }}^{{ image.alt | escape }}^{{ image.id }}^{{ image.width }}{% unless forloop.last %}~{% endunless %}{% endfor %}{% endif %}{% endcapture %}
+{% capture image_paths_alts %}{% if product.media %}{{ product_media_loop }}{% else %}{% for image in product.images %}{{ image | img_url: "master" }}^{{ image.alt | escape }}^{{ image.id }}^{{ image.width }}{% unless forloop.last %}~{% endunless %}{% endfor %}{% endif %}{% endcapture %}
+
+<style>
+.quickadd {
+  margin-top: 10px;
+}
+
+.quickadd__variant {
+  font-size: 0.9em;
+  color: #666;
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.quickadd__swatches {
+  display: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  justify-content: center;
+}
+
+.quickadd__swatches.show {
+  display: flex;
+}
+
+.quickadd__swatch-wrapper {
+  position: relative;
+}
+
+.quickadd__swatch-wrapper input[type="radio"] {
+  display: none;
+}
+
+.quickadd__swatch {
+  display: block;
+  width: 40px;
+  height: 40px;
+  border: 2px solid #ddd;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.quickadd__swatch:hover {
+  border-color: #999;
+  transform: scale(1.05);
+}
+
+.quickadd__swatch-wrapper input[type="radio"]:checked ~ .quickadd__swatch {
+  border-color: #000;
+  transform: scale(1.1);
+}
+
+.quickadd__swatch img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.quickadd__swatch.sold-out {
+  opacity: 0.5;
+  cursor: not-allowed;
+  position: relative;
+}
+
+.quickadd__swatch.sold-out::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 2px;
+  background: #ff0000;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.quickadd__swatch.sold-out::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 2px;
+  background: #ff0000;
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.quickadd__button {
+  width: 100%;
+  padding: 12px 16px;
+  background: #000;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  text-align: center;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.quickadd__button:hover:not(:disabled) {
+  background: #333;
+  transform: translateY(-1px);
+}
+
+.quickadd__button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.quickadd__button:disabled {
+  background: #ccc;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.quickadd__button.selecting-variant {
+  background: #666;
+}
+
+.quickadd__button.selecting-variant:hover {
+  background: #555;
+}
+
+.quickadd__button.success {
+  background: #28a745;
+}
+
+.quickadd__button.error {
+  background: #dc3545;
+}
+
+.quickadd__button span {
+  display: block;
+  width: 100%;
+}
+
+@media (max-width: 768px) {
+  .quickadd__swatches {
+    gap: 6px;
+  }
+  
+  .quickadd__swatch {
+    width: 35px;
+    height: 35px;
+  }
+  
+  .quickadd__button {
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+}
+
+.quickadd__swatches {
+  transition: all 0.3s ease;
+}
+
+.quickadd__swatches.show {
+  animation: fadeInUp 0.3s ease;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.quickadd__button:disabled::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border: 2px solid transparent;
+  border-top: 2px solid currentColor;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* Collection template button styles */
+.collection-button-container {
+  margin-top: 10px;
+  text-align: center;
+}
+
+.collection-variant-button,
+.collection-add-to-bag-button,
+.collection-sold-out-button {
+  width: 100%;
+  padding: 12px 16px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  text-align: center;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.collection-variant-button {
+  background: #666;
+  color: white;
+}
+
+.collection-variant-button:hover {
+  background: #555;
+  transform: translateY(-1px);
+}
+
+.collection-add-to-bag-button {
+  background: #000;
+  color: white;
+}
+
+.collection-add-to-bag-button:hover {
+  background: #333;
+  transform: translateY(-1px);
+}
+
+.collection-sold-out-button {
+  background: #ccc;
+  color: #666;
+  cursor: not-allowed;
+}
+
+.collection-sold-out-button:hover {
+  transform: none;
+}
+
+/* Collection variant options styles */
+.collection-variant-options {
+  margin-top: 15px;
+  padding: 20px;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  background: #fafafa;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  animation: slideDown 0.3s ease;
+  
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.variant-option-group {
+  margin-bottom: 20px;
+}
+
+.variant-option-group:last-child {
+  margin-bottom: 25px;
+}
+
+.variant-option-label {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+  color: #333;
+  margin-bottom: 10px;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.variant-option-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+
+.variant-option-value {
+  padding: 10px 18px;
+  border: 2px solid #ddd;
+  border-radius: 25px;
+  background: white;
+  color: #333;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  transition: all 0.3s ease;
+  min-width: 70px;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.variant-option-image {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid transparent;
+  transition: all 0.3s ease;
+}
+
+.variant-option-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.variant-option-text {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.variant-option-value:hover {
+  border-color: #999;
+  background: #f5f5f5;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.variant-option-value:hover .variant-option-image {
+  border-color: #999;
+}
+
+.variant-option-value.selected {
+  border-color: #000;
+  background: #000;
+  color: white;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+}
+
+.variant-option-value.selected .variant-option-image {
+  border-color: white;
+}
+
+.variant-option-value:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+  background: #f0f0f0;
+  color: #999;
+  transform: none;
+  box-shadow: none;
+}
+
+.variant-option-value:disabled:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+
+.variant-option-value:disabled .variant-option-image {
+  opacity: 0.3;
+}
+
+.collection-add-to-cart-button {
+  width: 100%;
+  margin-top: 20px;
+  padding: 14px 20px;
+  font-size: 15px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+
+
+/* Selected variant info styles */
+.selected-variant-info {
+  margin: 15px 0;
+  padding: 12px;
+  background: white;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  text-align: center;
+}
+
+.selected-variant-title {
+  font-weight: 600;
+  font-size: 14px;
+  color: #333;
+  margin-bottom: 5px;
+}
+
+.selected-variant-price {
+  font-size: 16px;
+  color: #000;
+  font-weight: 700;
+}
+
+@media (max-width: 768px) {
+  .collection-variant-button,
+  .collection-add-to-bag-button,
+  .collection-sold-out-button {
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+  
+  .variant-option-value {
+    padding: 8px 14px;
+    font-size: 12px;
+    min-width: 60px;
+  }
+  
+  .variant-option-image {
+    width: 40px;
+    height: 40px;
+  }
+  
+  .variant-option-text {
+    font-size: 11px;
+  }
+  
+  .collection-variant-options {
+    padding: 15px;
+  }
+  
+  .variant-option-group {
+    margin-bottom: 15px;
+  }
+  
+  .variant-option-values {
+    gap: 8px;
+  }
+}
+</style>
+
+<div class="quickadd">
+  {%- if product.variants.size > 1 -%}
+    {%- capture variant_swatches -%}
+      {%- for variant in product.variants -%}
+        <div class="quickadd__swatch-wrapper">
+          <input 
+           type="radio" 
+           name="id" 
+           id="{{- product.id -}}-{{- variant.id -}}" 
+           value="{{- variant.id -}}"
+           {% if forloop.first %} checked{% endif %} 
+           data-quickadd-swatch 
+           data-price="{{- variant.price | money_without_trailing_zeros -}}"
+           data-image="{{- variant.image | img_url: 'large' -}}"
+           data-title="{{- variant.title -}}"
+           data-case-size="{{ variant.metafields.wholesale.case_size | default: 1 }}"
+           {% unless variant.available %}disabled{% endunless %}
+          >
+          <label class="quickadd__swatch {% unless variant.available %}sold-out{% endunless %}" for="{{- product.id -}}-{{- variant.id -}}">
+            <img src="{{- variant.image | img_url: 'medium' -}}" />
+          </label>
+        </div>
+      {%- endfor -%}
+    {%- endcapture -%}
+  {%- endif -%}
+
+  <form data-quickadd="{{- product.id -}}" data-initial-price="{{ product.selected_or_first_available_variant.price | money_without_trailing_zeros }}">
+    {% comment %}SV-{% endcomment %}
+    {% liquid 
+      assign selected_variant = product.selected_or_first_available_variant
+      assign selected_variant_title = selected_variant.title | downcase
+      assign qty_step = 1
+      if selected_variant_title contains 'cs '
+        assign qty_step = selected_variant_title | split: 'cs ' | last
+      endif
+      assign variant_mf_case_size = selected_variant.metafields.wholesale.case_size
+      if variant_mf_case_size
+        assign qty_step = variant_mf_case_size  
+      endif
+    %}
+    <input type="hidden" name="quantity" value="{{ qty_step }}" />
+    
+    {%- if variant_swatches != blank -%}
+      <p class="quickadd__variant" data-quickadd-variant-title style="display: none;">{{- product.variants.first.title -}}</p>
+      <div class="quickadd__swatches" data-quickadd-swatches>
+        {{- variant_swatches -}}
+      </div>  
+    {%- else -%}
+      <input type="hidden" name="id" value="{{- product.variants.first.id -}}" data-quickadd-swatch data-price="{{- selected_variant.price | money_without_trailing_zeros -}}">
+    {%- endif -%}
+    
+    {% if product.available %} 
+      {% if customer %}
+        {% comment %} Customer is logged in - show quickadd button {% endcomment %}
+        <button type="button" class="quickadd__button" data-quickadd-button>
+          <span>Loading...</span>
+        </button>
+      {% else %}
+        {% comment %} Customer is not logged in - show login to purchase button {% endcomment %}
+        {% render 'login-to-purchase-button' %}
+      {% endif %}
+    {% else %}
+      <button type="button" class="quickadd__button sold-out" disabled>
+        <span>SOLD OUT</span>
+      </button>
+    {% endif %}  
+  </form>
+</div>

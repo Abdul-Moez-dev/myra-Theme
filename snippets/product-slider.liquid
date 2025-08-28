@@ -1,0 +1,395 @@
+{% comment %}
+----------------
+Optional values
+product_recommendations: <boolean>
+{% endcomment %}
+
+{% liquid
+  # Check for related products and increase limit by one (to offset the currently selected product that is removed from the product loop)
+
+  if related_products == true
+    assign limit = limit | plus: 0
+    assign loop_limit = limit | plus: 1
+    assign hover_enabled = block.settings.show_related_products_title_on_hover
+  else
+    assign limit = limit | plus: 0
+    assign loop_limit = limit | plus: 0
+    assign hover_enabled = settings.thumbnail_hover_enabled
+  endif
+
+  if per_slide != blank
+    assign visible_products = per_slide
+  else
+    if products_per != blank
+      assign visible_products = products_per | plus: 0
+    else
+      assign visible_products = products_per | plus: 0
+    endif
+  endif
+
+  if template.name == 'product'
+    if limit <= visible_products
+      assign products_length = limit
+    else
+      assign products_length = products.size | minus: 1
+    endif
+  elsif featured_collection
+    assign products_length = collections[featured_collection].products.size
+  elsif section.settings.show_product_recommendations
+    assign products_length = limit
+  else
+    assign products_length = products.size
+  endif
+
+  if product_recommendations == true
+    assign hover_enabled = settings.thumbnail_hover_enabled
+  endif
+%}
+
+<div
+  class="
+    slider-gallery
+    slider-gallery--{{ view }}
+    {{ additional_classes }}
+    {% if show_gutter == false %}
+      has-no-side-gutter
+    {% endif %}
+    products-slider
+    products-length-{{ products_length }}
+    transparentBackground--{{ settings.slideshow_button_style }}
+  "
+  data-products-per-slide="{{ visible_products }}"
+  data-products-limit="{{ limit }}"
+  data-products-available="{{ products_length }}"
+>
+  {% for product in products limit: loop_limit %}
+    {%- assign collection_handles = product.collections | map: 'handle' -%}
+
+    {% comment %} Get the first option name for the button label (e.g., "Size", "Scent", "Color") {% endcomment %}
+    {%- assign first_option_name = product.options.first -%}
+    {%- if first_option_name == blank -%}
+      {%- assign first_option_name = 'Option' -%}
+    {%- endif -%}
+
+    {% if product.id != skip_product.id %}
+      {%- assign feature_image = product.featured_image -%}
+      <div class="gallery-cell thumbnail visible-{{ visible_products }}
+          {%
+            render 'column-width',
+            value: per_slide
+          %}
+          medium-down--one-half column has-thumbnail-sticker
+          {% if product.media[1] != blank and settings.show_secondary_image == true %}has-secondary-image-swap{% endif %}">
+        <div class="product-wrap">
+          <div class="product-image__wrapper">
+            <div class="image__container product__imageContainer">
+              <a href="{{ product.url | within: collection }}">
+
+                {% if settings.stickers_enabled == true %}
+                  {%
+                    render 'product-thumbnail__sticker',
+                    product: product,
+                    context: 'thumbnail',
+                    collection_handles: collection_handles
+                  %}
+                {% endif %}
+
+                {% comment %} Primary image {% endcomment %}
+                {%
+                  render 'image-element',
+                  image: product.featured_media.preview_image,
+                  alt: alt_text,
+                  object_fit: align_height,
+                  max_height: height,
+                %}
+
+                {% comment %} Secondary image {% endcomment %}
+                {% if product.media[1] != blank and settings.show_secondary_image == true %}
+                  {%
+                    render 'image-element',
+                    image: product.media[1],
+                    alt: alt_text,
+                    object_fit: align_height,
+                    max_height: height,
+                    additional_classes: 'secondary swap--visible',
+                  %}
+                {% endif %}
+              </a>
+            </div>
+
+            {% if hover_enabled %}
+              <a href="{{ product.url | within: collection }}">
+                <div class="thumbnail-overlay__container">
+                  <div class="quick-shop__info animated fadeInDown">
+                    <div class="thumbnail-overlay">
+                      <div class="info text-align-{{ settings.thumbnail_text_alignment }}">
+                        {%
+                          render 'product-thumbnail__product-info',
+                          product: product,
+                          hover_enabled: hover_enabled,
+                          collection_handles: collection_handles
+                        %}
+                      </div>
+                    </div>
+                  </div>
+
+                  {% comment %} Collection template button - shows "Add to Bag" or "Add [Option Label]" {% endcomment %}
+                  <div class="collection-button-container animated fadeInUp">
+                    {% if product.available %}
+                      {% if customer %}
+                        {% comment %} Customer is logged in - show add to cart functionality {% endcomment %}
+                        {% if product.variants.size > 1 %}
+                          {% comment %} Product has variants - show "Select [Option Label]" button that shows variant options {% endcomment %}
+                          <button 
+                            type="button" 
+                            class="collection-variant-button button action_button {{ settings.quickshop_button_style }}"
+                            data-product-id="{{ product.id }}"
+                            data-option-name="{{ first_option_name }}"
+                          >
+                            Select {{ first_option_name }}
+                          </button>
+                          
+                          {% comment %} Variant options container (initially hidden) {% endcomment %}
+                          <div class="collection-variant-options" data-product-id="{{ product.id }}" style="display: none;">
+                            {% comment %} Selected variant info (initially hidden) {% endcomment %}
+                            <div class="selected-variant-info" data-product-id="{{ product.id }}" style="display: none;">
+                              <div class="selected-variant-title"></div>
+                              {% comment %} <div class="selected-variant-price"></div> {% endcomment %}
+                            </div>
+                            {% for option in product.options_with_values %}
+                              <div class="variant-option-group">
+                                <label class="variant-option-label">{{ option.name }}</label>
+                                <div class="variant-option-values">
+                                  {% for value in option.values %}
+                                    {% comment %} Find variants that have this option value {% endcomment %}
+                                    {% assign variant_with_option = null %}
+                                    {% for variant in product.variants %}
+                                      {% if variant.available %}
+                                        {% assign variant_title_downcase = variant.title | downcase %}
+                                        {% assign option_value_downcase = value | downcase %}
+                                        {% if variant_title_downcase contains option_value_downcase %}
+                                          {% assign variant_with_option = variant %}
+                                          {% break %}
+                                        {% endif %}
+                                      {% endif %}
+                                    {% endfor %}
+                                    
+                                    <button 
+                                      type="button" 
+                                      class="variant-option-value {% if forloop.first %}selected{% endif %}"
+                                      data-option-name="{{ option.name }}"
+                                      data-option-value="{{ value }}"
+                                      data-product-id="{{ product.id }}"
+                                      {% if variant_with_option %}
+                                        data-variant-id="{{ variant_with_option.id }}"
+                                        data-variant-image="{{ variant_with_option.image | img_url: 'medium' }}"
+                                        data-variant-title="{{ variant_with_option.title }}"
+                                        data-variant-price="{{ variant_with_option.price | money_without_trailing_zeros }}"
+                                        data-case-size="{{ variant_with_option.metafields.wholesale.case_size | default: 1 }}"
+                                        {% unless variant_with_option.available %}disabled{% endunless %}
+                                      {% endif %}
+                                    >
+                                      {% if variant_with_option and variant_with_option.image %}
+                                        <div class="variant-option-image">
+                                          <img src="{{ variant_with_option.image | img_url: 'small' }}" alt="{{ value }}" />
+                                        </div>
+                                      {% endif %}
+                                      <span class="variant-option-text">{{ value }}</span>
+                                    </button>
+                                  {% endfor %}
+                                </div>
+                              </div>
+                            {% endfor %}
+                            
+                            {% comment %} Add to cart button (initially hidden) {% endcomment %}
+                            <button 
+                              type="button" 
+                              class="collection-add-to-cart-button button action_button button--primary"
+                              data-product-id="{{ product.id }}"
+                              style="display: none;"
+                            >
+                              Add to Cart
+                            </button>
+                            
+                            
+                          </div>
+                        {% else %}
+                          {% comment %} Product has no variants - show "Add to Bag" button {% endcomment %}
+                          <button 
+                            type="button" 
+                            class="collection-add-to-bag-button button action_button button--primary"
+                            data-product-id="{{ product.id }}"
+                            data-variant-id="{{ product.variants.first.id }}"
+                            data-variant-title="{{ product.variants.first.title }}"
+                            data-case-size="{{ product.variants.first.metafields.wholesale.case_size | default: 1 }}"
+                          >
+                            Add to Bag
+                          </button>
+                        {% endif %}
+                      {% else %}
+                        {% comment %} Customer is not logged in - show login to purchase button {% endcomment %}
+                        {% render 'login-to-purchase-button' %}
+                      {% endif %}
+                    {% else %}
+                      <button type="button" class="collection-sold-out-button button action_button button--secondary" disabled>
+                        Sold Out
+                      </button>
+                    {% endif %}
+                  </div>
+
+                  {% if hover_enabled %}
+                    {% if settings.enable_shopify_collection_badges and product.metafields.reviews.rating.value != blank %}
+                      <div class="product__rating rating">
+                        {%
+                          render 'rating-stars',
+                          value: product.metafields.reviews.rating.value.rating,
+                          scale_max: product.metafields.reviews.rating.value.scale_max,
+                        %}
+
+                        <p class="rating__text">
+                          <span aria-hidden="true">
+                            {{ product.metafields.reviews.rating.value }} / {{ product.metafields.reviews.rating.value.scale_max }}
+                          </span>
+                        </p>
+
+                        <p class="rating__count">
+                          <span aria-hidden="true">
+                            {{ product.metafields.reviews.rating_count }}
+                            {% if product.metafields.reviews.rating_count > 1 %}
+                              {{ "general.accessibility.star_reviews_text" | t }}
+                            {% else %}
+                              {{ "general.accessibility.star_review_text" | t }}
+                            {% endif %}
+                          </span>
+                        </p>
+                      </div>
+                    {% endif %}
+                  {% endif %}
+                </div>
+              </a>
+            {% endif %}
+          </div>
+
+          {% if hover_enabled == false %}
+            <div class="thumbnail__caption text-align-{{ settings.thumbnail_text_alignment }}">
+              {%
+                render 'product-thumbnail__product-info',
+                product: product,
+                collection_handles: collection_handles
+              %}
+            </div>
+            
+            {% comment %} Collection template button - shows "Add to Bag" or "Select [Option Label]" {% endcomment %}
+            <div class="collection-button-container">
+              {% if product.available %}
+                {% if customer %}
+                  {% comment %} Customer is logged in - show add to cart functionality {% endcomment %}
+                  {% if product.variants.size > 1 %}
+                    {% comment %} Product has variants - show "Select [Option Label]" button that shows variant options {% endcomment %}
+                    <button 
+                      type="button" 
+                      class="collection-variant-button button action_button {{ settings.quickshop_button_style }}"
+                      data-product-id="{{ product.id }}"
+                      data-option-name="{{ first_option_name }}"
+                    >
+                      Select {{ first_option_name }}
+                    </button>
+                    
+                    {% comment %} Variant options container (initially hidden) {% endcomment %}
+                    <div class="collection-variant-options" data-product-id="{{ product.id }}" style="display: none;">
+                      <div class="selected-variant-info" data-product-id="{{ product.id }}" style="display: none;">
+                        <div class="selected-variant-title"></div>
+                        {% comment %} <div class="selected-variant-price"></div> {% endcomment %}
+                      </div>
+                      {% for option in product.options_with_values %}
+                        <div class="variant-option-group">
+                          <label class="variant-option-label">{{ option.name }}</label>
+                          <div class="variant-option-values">
+                            {% for value in option.values %}
+                              {% comment %} Find variants that have this option value {% endcomment %}
+                              {% assign variant_with_option = null %}
+                              {% for variant in product.variants %}
+                                {% if variant.available %}
+                                  {% assign variant_title_downcase = variant.title | downcase %}
+                                  {% assign option_value_downcase = value | downcase %}
+                                  {% if variant_title_downcase contains option_value_downcase %}
+                                    {% assign variant_with_option = variant %}
+                                    {% break %}
+                                  {% endif %}
+                                {% endif %}
+                              {% endfor %}
+                              
+                              <button 
+                                type="button" 
+                                class="variant-option-value {% if forloop.first %}selected{% endif %}"
+                                data-option-name="{{ option.name }}"
+                                data-option-value="{{ value }}"
+                                data-product-id="{{ product.id }}"
+                                {% if variant_with_option %}
+                                  data-variant-id="{{ variant_with_option.id }}"
+                                  data-variant-image="{{ variant_with_option.image | img_url: 'medium' }}"
+                                  data-variant-title="{{ variant_with_option.title }}"
+                                  data-variant-price="{{ variant_with_option.price | money_without_trailing_zeros }}"
+                                  data-case-size="{{ variant_with_option.metafields.wholesale.case_size | default: 1 }}"
+                                  {% unless variant_with_option.available %}disabled{% endunless %}
+                                {% endif %}
+                              >
+                                {% if variant_with_option and variant_with_option.image %}
+                                  <div class="variant-option-image">
+                                    <img src="{{ variant_with_option.image | img_url: 'small' }}" alt="{{ value }}" />
+                                  </div>
+                                {% endif %}
+                                <span class="variant-option-text">{{ value }}</span>
+                              </button>
+                            {% endfor %}
+                          </div>
+                        </div>
+                      {% endfor %}
+                      
+                      {% comment %} Add to cart button (initially hidden) {% endcomment %}
+                      <button 
+                        type="button" 
+                        class="collection-add-to-cart-button button action_button button--primary"
+                        data-product-id="{{ product.id }}"
+                        style="display: none;"
+                      >
+                        Add to Cart
+                      </button>
+                      
+                      {% comment %} Selected variant info (initially hidden) {% endcomment %}
+                      
+                    </div>
+                  {% else %}
+                    {% comment %} Product has no variants - show "Add to Bag" button {% endcomment %}
+                    <button 
+                      type="button" 
+                      class="collection-add-to-bag-button button action_button button--primary"
+                      data-product-id="{{ product.id }}"
+                      data-variant-id="{{ product.variants.first.id }}"
+                      data-variant-title="{{ product.variants.first.title }}"
+                      data-case-size="{{ product.variants.first.metafields.wholesale.case_size | default: 1 }}"
+                    >
+                      Add to Bag
+                    </button>
+                  {% endif %}
+                {% else %}
+                  {% comment %} Customer is not logged in - show login to purchase button {% endcomment %}
+                  {% render 'login-to-purchase-button' %}
+                {% endif %}
+              {% else %}
+                <button type="button" class="collection-sold-out-button button action_button button--secondary" disabled>
+                  Sold Out
+                </button>
+              {% endif %}
+            </div>
+          {% endif %}
+        </div>
+
+        {%
+          render 'product-thumbnail__swatch',
+          product: product
+        %}
+      </div>
+    {% endif %}
+  {% endfor %}
+</div>

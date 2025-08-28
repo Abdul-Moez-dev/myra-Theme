@@ -1,0 +1,20 @@
+{% comment %}
+  Login to Purchase Button
+  This snippet displays a login button when customers are not logged in
+  Usage: {% render 'login-to-purchase-button' %}
+{% endcomment %}
+
+{% if customer %}
+  {% comment %} Customer is logged in - show nothing, let the parent handle the add to cart button {% endcomment %}
+{% else %}
+  {% comment %} Customer is not logged in - show login to purchase button {% endcomment %}
+  <a href="{{ routes.account_login_url }}" class="button action_button button--login-to-purchase">
+    <span class="text">Login to Purchase</span>
+  </a>
+{% endif %}
+<style>
+  @media(max-width: 748px) {
+  .button--login-to-purchase span{font-size: 12px !important;}
+  
+  }
+</style>
